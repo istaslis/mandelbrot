@@ -5,29 +5,160 @@
   <meta name="viewport" content="width=device-width, initial-scale=1, viewport-fit=cover">
   <title>Fractal Explorer</title>
   <link rel="manifest" href="manifest.json">
-  <meta name="theme-color" content="#1a1a1a">
-  <!-- iOS PWA -->
+  <meta name="theme-color" content="#000000">
   <meta name="apple-mobile-web-app-capable" content="yes">
   <meta name="apple-mobile-web-app-status-bar-style" content="black-translucent">
   <meta name="apple-mobile-web-app-title" content="Fractals">
   <link rel="apple-touch-icon" href="icons/icon-192.png">
   <style>
-    * { margin: 0; padding: 0; box-sizing: border-box; }
-    body { background: #111; display: flex; flex-direction: column; height: 100vh; height: 100dvh; overflow: hidden; font-family: monospace; color: #ccc; padding-top: env(safe-area-inset-top); }
-    #controls { padding: 8px 16px; display: flex; gap: 16px; align-items: center; font-size: 13px; background: #1a1a1a; flex-shrink: 0; flex-wrap: wrap; }
-    #controls label { display: flex; align-items: center; gap: 6px; }
-    select, input[type=range] { background: #333; color: #ccc; border: 1px solid #444; padding: 2px 4px; }
-    button { background: #333; color: #ccc; border: 1px solid #555; padding: 3px 10px; cursor: pointer; font-family: monospace; }
-    #info { font-size: 11px; margin-left: auto; opacity: 0.5; }
-    canvas { display: block; cursor: crosshair; flex: 1; }
-    #juliaLabel { display: none; }
-    #powerLabel { display: none; }
+    * { margin: 0; padding: 0; box-sizing: border-box; -webkit-tap-highlight-color: transparent; }
+
+    body {
+      background: #000;
+      height: 100vh; height: 100dvh;
+      overflow: hidden;
+      font-family: -apple-system, 'SF Pro Text', sans-serif;
+      color: #fff;
+    }
+
+    canvas { display: block; width: 100%; height: 100%; cursor: crosshair; }
+
+    /* ── Floating toolbar ── */
+    #toolbar {
+      position: fixed;
+      bottom: calc(24px + env(safe-area-inset-bottom));
+      left: 50%;
+      transform: translateX(-50%);
+      display: flex;
+      align-items: center;
+      gap: 4px;
+      padding: 6px 6px 6px 16px;
+      background: rgba(28, 28, 30, 0.82);
+      backdrop-filter: blur(24px) saturate(180%);
+      -webkit-backdrop-filter: blur(24px) saturate(180%);
+      border: 1px solid rgba(255, 255, 255, 0.12);
+      border-radius: 24px;
+      box-shadow: 0 8px 32px rgba(0, 0, 0, 0.6);
+      white-space: nowrap;
+      user-select: none;
+    }
+
+    #fractalName {
+      font-size: 15px;
+      font-weight: 600;
+      letter-spacing: -0.2px;
+      margin-right: 8px;
+    }
+
+    .tb-btn {
+      width: 42px; height: 42px;
+      border: none;
+      border-radius: 50%;
+      background: rgba(255, 255, 255, 0.1);
+      color: #fff;
+      font-size: 20px;
+      cursor: pointer;
+      display: flex; align-items: center; justify-content: center;
+      transition: background 0.12s;
+      flex-shrink: 0;
+    }
+    .tb-btn:active { background: rgba(255, 255, 255, 0.28); }
+    #settingsBtn { background: rgba(255, 255, 255, 0.16); font-size: 18px; }
+
+    /* ── Sheet backdrop ── */
+    #backdrop {
+      position: fixed; inset: 0;
+      background: rgba(0, 0, 0, 0.45);
+      opacity: 0; pointer-events: none;
+      transition: opacity 0.3s;
+    }
+    #backdrop.open { opacity: 1; pointer-events: auto; }
+
+    /* ── Bottom sheet ── */
+    #sheet {
+      position: fixed;
+      bottom: 0; left: 0; right: 0;
+      background: rgba(18, 18, 20, 0.97);
+      backdrop-filter: blur(40px) saturate(180%);
+      -webkit-backdrop-filter: blur(40px) saturate(180%);
+      border-top: 1px solid rgba(255, 255, 255, 0.1);
+      border-radius: 20px 20px 0 0;
+      padding-bottom: env(safe-area-inset-bottom);
+      transform: translateY(100%);
+      transition: transform 0.38s cubic-bezier(0.32, 0.72, 0, 1);
+      max-height: 75vh;
+      overflow-y: auto;
+    }
+    #sheet.open { transform: translateY(0); }
+
+    #sheet-handle {
+      width: 36px; height: 4px;
+      background: rgba(255, 255, 255, 0.25);
+      border-radius: 2px;
+      margin: 12px auto 20px;
+    }
+
+    /* ── Sheet rows ── */
+    .sheet-section {
+      background: rgba(44, 44, 46, 0.55);
+      border-radius: 12px;
+      margin: 0 16px 12px;
+      overflow: hidden;
+    }
+
+    .sheet-row {
+      display: flex;
+      align-items: center;
+      justify-content: space-between;
+      padding: 0 16px;
+      min-height: 50px;
+      border-bottom: 1px solid rgba(84, 84, 88, 0.35);
+    }
+    .sheet-row:last-child { border-bottom: none; }
+    .sheet-row.iter-row { flex-direction: column; align-items: stretch; padding: 12px 16px; gap: 10px; }
+
+    .row-label { font-size: 16px; color: #fff; }
+
+    select {
+      background: transparent;
+      color: #0a84ff;
+      border: none;
+      font-size: 16px;
+      font-family: -apple-system, sans-serif;
+      -webkit-appearance: none; appearance: none;
+      text-align: right;
+      cursor: pointer;
+      max-width: 180px;
+    }
+    select:focus { outline: none; }
+
+    .iter-header { display: flex; justify-content: space-between; align-items: center; }
+    .iter-val { font-size: 16px; color: #0a84ff; }
+
+    input[type=range] {
+      -webkit-appearance: none; appearance: none;
+      width: 100%; height: 4px;
+      background: rgba(255, 255, 255, 0.2);
+      border-radius: 2px;
+      outline: none;
+    }
+    input[type=range]::-webkit-slider-thumb {
+      -webkit-appearance: none;
+      width: 26px; height: 26px;
+      border-radius: 50%;
+      background: #fff;
+      box-shadow: 0 2px 8px rgba(0, 0, 0, 0.4);
+      cursor: pointer;
+    }
   </style>
 </head>
 <body>
-  <div id="controls">
-    <label>Fractal:
-      <select id="fractal">
+  <canvas id="c"></canvas>
+
+  <div id="toolbar">
+    <div style="position:relative; display:flex; align-items:center;">
+      <span id="fractalName">Mandelbrot</span>
+      <select id="fractalQuick" style="position:absolute;inset:0;opacity:0;cursor:pointer;width:100%;">
         <option value="0">Mandelbrot</option>
         <option value="1">Julia</option>
         <option value="2">Burning Ship</option>
@@ -37,45 +168,81 @@
         <option value="6">Phoenix</option>
         <option value="7">Exponential</option>
         <option value="8">Lyapunov</option>
-        <option value="9">Sierpinski Triangle</option>
-        <option value="10">Sierpinski Carpet</option>
+        <option value="9">Sierpinski △</option>
+        <option value="10">Sierpinski □</option>
       </select>
-    </label>
-    <label id="powerLabel">Power:
-      <select id="power">
-        <option value="3">z³</option>
-        <option value="4">z⁴</option>
-        <option value="5">z⁵</option>
-        <option value="8">z⁸</option>
-      </select>
-    </label>
-    <label id="juliaLabel">Seed:
-      <select id="juliaSeed">
-        <option value="-0.7269,0.1889">Dendrite</option>
-        <option value="-0.4,0.6">Spiral</option>
-        <option value="0.285,0.01">Filaments</option>
-        <option value="-0.8,0.156">Rabbit</option>
-        <option value="-0.7,0.27">Seahorse</option>
-      </select>
-    </label>
-    <label>Iterations:
-      <input type="range" id="maxIter" min="10" max="1000" step="50" value="256">
-      <span id="iterVal">256</span>
-    </label>
-    <label id="paletteLabel">Palette:
-      <select id="palette">
-        <option value="0">Classic</option>
-        <option value="1">Fire</option>
-        <option value="2">Ocean</option>
-        <option value="3">Grayscale</option>
-      </select>
-    </label>
-    <button id="zoomIn">+</button>
-    <button id="zoomOut">−</button>
-    <button id="resetBtn">Reset</button>
-    <span id="info">scroll/+− to zoom · drag to pan · click to center · arrows to pan</span>
+    </div>
+    <button class="tb-btn" id="zoomOut">−</button>
+    <button class="tb-btn" id="zoomIn">+</button>
+    <button class="tb-btn" id="resetBtn">↺</button>
+    <button class="tb-btn" id="settingsBtn">⚙︎</button>
   </div>
-  <canvas id="c"></canvas>
+
+  <div id="backdrop"></div>
+
+  <div id="sheet">
+    <div id="sheet-handle"></div>
+
+    <div class="sheet-section">
+      <div class="sheet-row">
+        <span class="row-label">Fractal</span>
+        <select id="fractal">
+          <option value="0">Mandelbrot</option>
+          <option value="1">Julia</option>
+          <option value="2">Burning Ship</option>
+          <option value="3">Tricorn</option>
+          <option value="4">Newton (z³=1)</option>
+          <option value="5">Multibrot</option>
+          <option value="6">Phoenix</option>
+          <option value="7">Exponential</option>
+          <option value="8">Lyapunov</option>
+          <option value="9">Sierpinski △</option>
+          <option value="10">Sierpinski □</option>
+        </select>
+      </div>
+      <div class="sheet-row" id="juliaRow">
+        <span class="row-label">Seed</span>
+        <select id="juliaSeed">
+          <option value="-0.7269,0.1889">Dendrite</option>
+          <option value="-0.4,0.6">Spiral</option>
+          <option value="0.285,0.01">Filaments</option>
+          <option value="-0.8,0.156">Rabbit</option>
+          <option value="-0.7,0.27">Seahorse</option>
+        </select>
+      </div>
+      <div class="sheet-row" id="powerRow">
+        <span class="row-label">Power</span>
+        <select id="power">
+          <option value="3">z³</option>
+          <option value="4">z⁴</option>
+          <option value="5">z⁵</option>
+          <option value="8">z⁸</option>
+        </select>
+      </div>
+    </div>
+
+    <div class="sheet-section" id="paletteSection">
+      <div class="sheet-row">
+        <span class="row-label">Palette</span>
+        <select id="palette">
+          <option value="0">Classic</option>
+          <option value="1">Fire</option>
+          <option value="2">Ocean</option>
+          <option value="3">Grayscale</option>
+        </select>
+      </div>
+    </div>
+
+    <div class="sheet-section">
+      <div class="sheet-row iter-row">
+        <div class="iter-header">
+          <span class="row-label">Iterations</span>
+          <span class="iter-val" id="iterVal">256</span>
+        </div>
+        <input type="range" id="maxIter" min="10" max="1000" step="50" value="256">
+      </div>
+    </div>
+  </div>
 
   <script>
     const canvas = document.getElementById('c');
@@ -117,6 +284,7 @@
       // z^n via polar form (real exponent n)
       vec2 cpow(vec2 z, float n) {
         float r = length(z);
+        if (r == 0.0) return vec2(0.0);
         float a = atan(z.y, z.x);
         return pow(r, n) * vec2(cos(a * n), sin(a * n));
       }
@@ -384,16 +552,34 @@
       [ 0.5,  0.5,  400], // Sierpinski Carpet (tiled)
     ];
 
+    const FRACTAL_NAMES = [
+      'Mandelbrot', 'Julia', 'Burning Ship', 'Tricorn',
+      'Newton', 'Multibrot', 'Phoenix', 'Exponential',
+      'Lyapunov', 'Sierpinski △', 'Sierpinski □',
+    ];
+
     // ── View state ────────────────────────────────────────────────────────────
     let cx = -0.5, cy = 0.0, zoom = 200.0;
     let maxIter = 256, palette = 0, fractal = 0;
     let juliaCx = -0.7269, juliaCy = 0.1889;
     let power = 3;
 
-    function draw() {
+    // ── Progressive rendering ──────────────────────────────────────────────
+    const PREVIEW_SCALE = 0.25;       // 1/4 resolution during interaction
+    let refineTimer = 0;
+    let renderScale = 1;
+
+    function setResolution(scale) {
+      renderScale = scale;
+      canvas.width  = Math.round(canvas.clientWidth  * devicePixelRatio * scale);
+      canvas.height = Math.round(canvas.clientHeight * devicePixelRatio * scale);
+      gl.viewport(0, 0, canvas.width, canvas.height);
+    }
+
+    function render() {
       gl.uniform2f(uRes,    canvas.width, canvas.height);
       gl.uniform2f(uCenter, cx, cy);
-      gl.uniform1f(uZoom,   zoom);
+      gl.uniform1f(uZoom,   zoom * renderScale);
       gl.uniform1i(uMaxIter, maxIter);
       gl.uniform1i(uPalette, palette);
       gl.uniform1i(uFractal, fractal);
@@ -402,11 +588,20 @@
       gl.drawArrays(gl.TRIANGLE_STRIP, 0, 4);
     }
 
+    function drawFull() {
+      setResolution(1);
+      render();
+    }
+
+    function draw() {
+      clearTimeout(refineTimer);
+      setResolution(PREVIEW_SCALE);
+      render();
+      refineTimer = setTimeout(drawFull, 150);
+    }
+
     function resize() {
-      canvas.width  = canvas.clientWidth  * devicePixelRatio;
-      canvas.height = canvas.clientHeight * devicePixelRatio;
-      gl.viewport(0, 0, canvas.width, canvas.height);
-      draw();
+      drawFull();
     }
 
     function resetView() {
@@ -414,44 +609,69 @@
       draw();
     }
 
-    // Zoom centered on a canvas-space point (clientX/Y); pass canvas center for buttons/keys
+    function canvasCenter() {
+      return [canvas.clientWidth / 2, canvas.clientHeight / 2];
+    }
+
+    // Zoom centered on a canvas-space point (clientX/Y)
     function zoomAt(factor, clientX, clientY) {
       const dpr = devicePixelRatio;
-      const wx = (clientX * dpr - canvas.width  / 2) / zoom + cx;
-      const wy = cy - (clientY * dpr - canvas.height / 2) / zoom;
+      const fullW = canvas.clientWidth  * dpr;
+      const fullH = canvas.clientHeight * dpr;
+      const wx = (clientX * dpr - fullW / 2) / zoom + cx;
+      const wy = cy - (clientY * dpr - fullH / 2) / zoom;
       zoom *= factor;
-      cx = wx - (clientX * dpr - canvas.width  / 2) / zoom;
-      cy = wy + (clientY * dpr - canvas.height / 2) / zoom;
+      cx = wx - (clientX * dpr - fullW / 2) / zoom;
+      cy = wy + (clientY * dpr - fullH / 2) / zoom;
       draw();
     }
 
     // Pan by a fraction of the visible viewport
     function panBy(dx, dy) {
-      const step = 0.2;    // 20% of viewport per keypress
-      cx += dx * step * canvas.width  / devicePixelRatio / zoom;
-      cy -= dy * step * canvas.height / devicePixelRatio / zoom;
+      const step = 0.2;
+      cx += dx * step * canvas.clientWidth  / zoom;
+      cy -= dy * step * canvas.clientHeight / zoom;
       draw();
     }
 
     // ── UI controls ───────────────────────────────────────────────────────────
-    const juliaLabel   = document.getElementById('juliaLabel');
-    const powerLabel   = document.getElementById('powerLabel');
-    const paletteLabel = document.getElementById('paletteLabel');
+    const fractalName  = document.getElementById('fractalName');
+    const juliaRow     = document.getElementById('juliaRow');
+    const powerRow     = document.getElementById('powerRow');
+    const paletteSection = document.getElementById('paletteSection');
 
-    // Fractals with hardcoded coloring — palette control not applicable
-    const NO_PALETTE = new Set([4, 8]); // Newton, Lyapunov
+    const NO_PALETTE = new Set([4, 8]); // Newton, Lyapunov — hardcoded coloring
 
     function updateControls() {
-      juliaLabel.style.display   = fractal === 1 ? '' : 'none';
-      powerLabel.style.display   = fractal === 5 ? '' : 'none';
-      paletteLabel.style.display = NO_PALETTE.has(fractal) ? 'none' : '';
+      fractalName.textContent          = FRACTAL_NAMES[fractal];
+      juliaRow.style.display           = fractal === 1 ? '' : 'none';
+      powerRow.style.display           = fractal === 5 ? '' : 'none';
+      paletteSection.style.display     = NO_PALETTE.has(fractal) ? 'none' : '';
     }
 
-    document.getElementById('fractal').addEventListener('change', e => {
-      fractal = parseInt(e.target.value);
+    // ── Settings sheet ────────────────────────────────────────────────────────
+    const sheet   = document.getElementById('sheet');
+    const backdrop = document.getElementById('backdrop');
+
+    function openSheet()  { sheet.classList.add('open');  backdrop.classList.add('open'); }
+    function closeSheet() { sheet.classList.remove('open'); backdrop.classList.remove('open'); }
+
+    document.getElementById('settingsBtn').addEventListener('click', openSheet);
+    backdrop.addEventListener('click', closeSheet);
+
+    const fractalSelect = document.getElementById('fractal');
+    const fractalQuick  = document.getElementById('fractalQuick');
+
+    function onFractalChange(value) {
+      fractal = parseInt(value);
+      fractalSelect.value = value;
+      fractalQuick.value  = value;
       updateControls();
       resetView();
-    });
+    }
+
+    fractalSelect.addEventListener('change', e => onFractalChange(e.target.value));
+    fractalQuick.addEventListener('change',  e => onFractalChange(e.target.value));
 
     document.getElementById('power').addEventListener('change', e => {
       power = parseFloat(e.target.value);
@@ -470,23 +690,25 @@
       iterVal.textContent = maxIter;
       draw();
     });
+
     document.getElementById('palette').addEventListener('change', e => {
       palette = parseInt(e.target.value);
       draw();
     });
+
     document.getElementById('resetBtn').addEventListener('click', resetView);
 
     document.getElementById('zoomIn').addEventListener('click', () =>
-      zoomAt(2, canvas.width / 2 / devicePixelRatio, canvas.height / 2 / devicePixelRatio));
+      zoomAt(2, ...canvasCenter()));
     document.getElementById('zoomOut').addEventListener('click', () =>
-      zoomAt(0.5, canvas.width / 2 / devicePixelRatio, canvas.height / 2 / devicePixelRatio));
+      zoomAt(0.5, ...canvasCenter()));
 
     // ── Keyboard ──────────────────────────────────────────────────────────────
     window.addEventListener('keydown', e => {
       if (e.target.tagName === 'INPUT' || e.target.tagName === 'SELECT') return;
       switch (e.key) {
-        case '+': case '=': zoomAt(2, canvas.width / 2 / devicePixelRatio, canvas.height / 2 / devicePixelRatio); break;
-        case '-': case '_': zoomAt(0.5, canvas.width / 2 / devicePixelRatio, canvas.height / 2 / devicePixelRatio); break;
+        case '+': case '=': zoomAt(2,   ...canvasCenter()); break;
+        case '-': case '_': zoomAt(0.5, ...canvasCenter()); break;
         case 'ArrowLeft':  e.preventDefault(); panBy(-1,  0); break;
         case 'ArrowRight': e.preventDefault(); panBy( 1,  0); break;
         case 'ArrowUp':    e.preventDefault(); panBy( 0,  1); break;
@@ -512,10 +734,11 @@
     });
     window.addEventListener('mouseup', e => {
       if (dragging && Math.hypot(e.clientX - dragStart.x, e.clientY - dragStart.y) < 4) {
-        // Click-to-center
         const dpr = devicePixelRatio;
-        cx += (e.clientX * dpr - canvas.width  / 2) / zoom;
-        cy -= (e.clientY * dpr - canvas.height / 2) / zoom;
+        const fullW = canvas.clientWidth  * dpr;
+        const fullH = canvas.clientHeight * dpr;
+        cx += (e.clientX * dpr - fullW / 2) / zoom;
+        cy -= (e.clientY * dpr - fullH / 2) / zoom;
         draw();
       }
       dragging = false;
@@ -523,38 +746,67 @@
 
     canvas.addEventListener('wheel', e => {
       e.preventDefault();
-      // Normalize delta to pixels regardless of deltaMode (line/page/pixel)
       let dy = e.deltaY;
-      if (e.deltaMode === 1) dy *= 16;   // line → pixels
-      if (e.deltaMode === 2) dy *= 600;  // page → pixels
-      // Cap per-event zoom so a single large scroll can't jump more than ~2×
+      if (e.deltaMode === 1) dy *= 16;
+      if (e.deltaMode === 2) dy *= 600;
       dy = Math.sign(dy) * Math.min(Math.abs(dy), 300);
-      // ~0.2% zoom per pixel: smooth on trackpad, ~15% per mouse-wheel notch
       zoomAt(Math.pow(0.998, dy), e.clientX, e.clientY);
     }, { passive: false });
 
     // ── Touch ─────────────────────────────────────────────────────────────────
-    let lastDist = null;
+    let pinch = null;  // { dist, midX, midY, cx, cy, zoom }
     canvas.addEventListener('touchstart', e => {
       e.preventDefault();
-      if (e.touches.length === 1) {
+      if (e.touches.length === 2) {
+        dragging = false;
+        const dx = e.touches[0].clientX - e.touches[1].clientX;
+        const dy = e.touches[0].clientY - e.touches[1].clientY;
+        pinch = {
+          dist: Math.hypot(dx, dy),
+          midX: (e.touches[0].clientX + e.touches[1].clientX) / 2,
+          midY: (e.touches[0].clientY + e.touches[1].clientY) / 2,
+          cx, cy, zoom
+        };
+      } else if (e.touches.length === 1) {
         dragging  = true;
         dragStart = { x: e.touches[0].clientX, y: e.touches[0].clientY };
         viewStart = { cx, cy };
+        pinch = null;
       }
     }, { passive: false });
     canvas.addEventListener('touchmove', e => {
       e.preventDefault();
       if (e.touches.length === 2) {
+        if (!pinch) {
+          // Second finger arrived without touchstart (can happen on some browsers)
+          const dx = e.touches[0].clientX - e.touches[1].clientX;
+          const dy = e.touches[0].clientY - e.touches[1].clientY;
+          pinch = {
+            dist: Math.hypot(dx, dy),
+            midX: (e.touches[0].clientX + e.touches[1].clientX) / 2,
+            midY: (e.touches[0].clientY + e.touches[1].clientY) / 2,
+            cx, cy, zoom
+          };
+          dragging = false;
+          return;
+        }
         const dx   = e.touches[0].clientX - e.touches[1].clientX;
         const dy   = e.touches[0].clientY - e.touches[1].clientY;
         const dist = Math.hypot(dx, dy);
-        if (lastDist) {
-          const midX = (e.touches[0].clientX + e.touches[1].clientX) / 2;
-          const midY = (e.touches[0].clientY + e.touches[1].clientY) / 2;
-          zoomAt(dist / lastDist, midX, midY);
-        }
-        lastDist = dist;
+        const midX = (e.touches[0].clientX + e.touches[1].clientX) / 2;
+        const midY = (e.touches[0].clientY + e.touches[1].clientY) / 2;
+        const dpr  = devicePixelRatio;
+        const fullW = canvas.clientWidth  * dpr;
+        const fullH = canvas.clientHeight * dpr;
+        // World point under the initial midpoint in the initial view
+        const wx = (pinch.midX * dpr - fullW / 2) / pinch.zoom + pinch.cx;
+        const wy = pinch.cy - (pinch.midY * dpr - fullH / 2) / pinch.zoom;
+        // Apply total zoom change from gesture start
+        zoom = pinch.zoom * (dist / pinch.dist);
+        // Pin that world point to the current midpoint
+        cx = wx - (midX * dpr - fullW / 2) / zoom;
+        cy = wy + (midY * dpr - fullH / 2) / zoom;
+        draw();
       } else if (dragging && e.touches.length === 1) {
         const dpr = devicePixelRatio;
         cx = viewStart.cx - (e.touches[0].clientX - dragStart.x) * dpr / zoom;
@@ -562,13 +814,15 @@
         draw();
       }
     }, { passive: false });
-    canvas.addEventListener('touchend', () => { dragging = false; lastDist = null; });
+    canvas.addEventListener('touchend', e => {
+      if (e.touches.length < 2) pinch = null;
+      if (e.touches.length === 0) dragging = false;
+    });
 
     window.addEventListener('resize', resize);
     updateControls();
-    resize();
+    resize();  // full-res initial render
 
-    // Register service worker for PWA / offline support
     if ('serviceWorker' in navigator) {
       navigator.serviceWorker.register('./sw.js');
     }
